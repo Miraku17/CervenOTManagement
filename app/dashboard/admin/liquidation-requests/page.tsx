@@ -326,7 +326,7 @@ export default function LiquidationRequestsPage() {
     // Data rows - each liquidation item gets its own row
     for (const liq of sortedLiquidations) {
       const employeeName = liq.profiles
-        ? `${liq.profiles.first_name} ${liq.profiles.last_name}`
+        ? [liq.profiles.last_name, liq.profiles.first_name].filter(Boolean).join(', ')
         : 'Unknown';
       const employeeId = liq.profiles?.employee_id || 'N/A';
       const liquidationDate = liq.liquidation_date;
