@@ -62,15 +62,12 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     // 2. Calculate leave duration
     const duration = differenceInDays(parseISO(request.end_date), parseISO(request.start_date)) + 1;
 
-    // 3. Restore leave credits (skip for Leave Without Pay)
-    if (request.leave_type !== 'Leave Without Pay' && request.leave_type !== 'Holiday Leave') {
-      const currentCredits = request.employee?.leave_credits || 0;
-
-      // Restore credits by adding duration back
-      const { error: updateProfileError } = await supabaseAdmin
-        .from('profiles')
-        .update({ leave_credits: currentCredits + duration })
-        .eq('id', request.employee_id);
+    // 3. Restore leave credits that were actually deducted
+    if (request.credits_deducted) {
+      const { error: updateProfileError } = await supabaseAdmin.rpc('adjust_leave_credits', {
+        p_employee_id: request.employee_id,
+        p_delta: duration,
+      });
 
       if (updateProfileError) throw updateProfileError;
     }
@@ -81,6 +78,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       reviewer_id: adminId,
       reviewed_at: now,
       reviewer_comment: reviewerComment || 'Leave revoked',
+      credits_deducted: false,
     };
 
     const { data: updatedRequest, error: updateError } = await supabaseAdmin

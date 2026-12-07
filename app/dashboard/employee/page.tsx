@@ -23,7 +23,7 @@ import { useRouter } from 'next/navigation';
 import { formatInTimeZone } from 'date-fns-tz';
 
 const EmployeeDashboard: React.FC = () => {
-  const { user, logout, isLoggingOut, loading: authLoading } = useAuth();
+  const { user, logout, isLoggingOut, loading: authLoading, refreshUser } = useAuth();
   const { hasPermission, permissions, loading: permissionsLoading } = usePermissions();
   const router = useRouter();
 
@@ -167,6 +167,7 @@ const EmployeeDashboard: React.FC = () => {
   const handleLeaveSuccess = () => {
     showToast('success', 'Leave request submitted successfully!');
     setLeaveRefreshTrigger(prev => prev + 1);
+    refreshUser(); // balance drops on filing
   };
 
   const handleOvertimeSuccess = () => {

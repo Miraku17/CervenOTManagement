@@ -45,17 +45,9 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     const userPosition = userProfile?.positions && (userProfile.positions as any).name;
     const isOperationsManager = userPosition === 'Operations Manager';
 
-    // 2. Check Leave Credits (skip for Leave Without Pay and Operations Managers)
-    if (type !== 'Leave Without Pay' && type !== 'Holiday Leave' && !isOperationsManager) {
-      const currentCredits = userProfile.leave_credits || 0;
-      if (currentCredits < duration) {
-        return res.status(400).json({
-          error: `Insufficient leave credits. You have ${currentCredits} credits but requested ${duration} days. You can leave without pay.`
-        });
-      }
-    }
+    const deductsCredits = type !== 'Leave Without Pay' && type !== 'Holiday Leave';
 
-    // 3. Check for Overlapping Approved Requests
+    // 2. Check for Overlapping Approved Requests
     // Overlap logic: (StartA <= EndB) and (EndA >= StartB)
     const { data: overlappingRequests, error: overlapError } = await supabaseAdmin
       .from('leave_requests')
@@ -75,6 +67,27 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       });
     }
 
+    // 3. Deduct credits on filing; atomic so concurrent filings can't overdraw.
+    //    Operations Managers may go negative (they skipped the balance check before too).
+    if (deductsCredits) {
+      const { data: newBalance, error: deductError } = await supabaseAdmin.rpc('adjust_leave_credits', {
+        p_employee_id: userId,
+        p_delta: -duration,
+        p_allow_negative: isOperationsManager,
+      });
+
+      if (deductError) {
+        throw new Error('Failed to deduct leave credits.');
+      }
+
+      if (newBalance === null) {
+        const currentCredits = userProfile.leave_credits || 0;
+        return res.status(400).json({
+          error: `Insufficient leave credits. You have ${currentCredits} credits but requested ${duration} days. You can leave without pay.`
+        });
+      }
+    }
+
     // 4. Insert Request (auto-approve for Operations Managers)
     const now = new Date().toISOString();
     const requestData: any = {
@@ -84,6 +97,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       end_date: endDate,
       reason: reason,
       status: isOperationsManager ? 'approved' : 'pending',
+      credits_deducted: deductsCredits,
     };
 
     // If auto-approving, set reviewer info
@@ -100,21 +114,15 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       .single();
 
     if (error) {
-      throw error;
-    }
-
-    // If auto-approved and not Leave Without Pay, deduct credits immediately
-    if (isOperationsManager && type !== 'Leave Without Pay' && type !== 'Holiday Leave') {
-      const currentCredits = userProfile.leave_credits || 0;
-      const { error: updateError } = await supabaseAdmin
-        .from('profiles')
-        .update({ leave_credits: currentCredits - duration })
-        .eq('id', userId);
-
-      if (updateError) {
-        console.error('Error deducting leave credits:', updateError);
-        // Don't fail the request if credit deduction fails, just log it
+      // Give the credits back: the request was never saved
+      if (deductsCredits) {
+        const { error: refundError } = await supabaseAdmin.rpc('adjust_leave_credits', {
+          p_employee_id: userId,
+          p_delta: duration,
+        });
+        if (refundError) console.error('Error refunding leave credits after failed insert:', refundError);
       }
+      throw error;
     }
 
     const message = isOperationsManager
