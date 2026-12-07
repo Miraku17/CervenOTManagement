@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, CheckCircle, XCircle, AlertCircle, Calendar, Loader2, ChevronRight, Eye, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { OT_TYPE_LABELS, type OvertimeType } from '@/lib/overtimeRules';
 
 interface ProfileData {
   first_name: string;
@@ -15,6 +16,8 @@ interface OvertimeRequest {
   start_time: string;
   end_time: string;
   total_hours: number;
+  ot_type?: OvertimeType;
+  night_diff_hours?: number | null;
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
   requested_at: string;
@@ -153,6 +156,10 @@ const OvertimeHistory: React.FC<OvertimeHistoryProps> = ({ refreshKey }) => {
                   <label className="text-xs text-slate-400 uppercase font-semibold tracking-wider">Overtime Hours</label>
                   <p className="text-white mt-1 font-mono text-xl font-bold">
                     {selectedRequest.total_hours.toFixed(2)} hrs
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {OT_TYPE_LABELS[selectedRequest.ot_type || 'regular']}
+                    {selectedRequest.night_diff_hours ? ` · Night diff ${Number(selectedRequest.night_diff_hours).toFixed(2)} h` : ''}
                   </p>
                 </div>
                 <div className="p-4 bg-slate-800 rounded-lg border border-slate-700">
@@ -373,6 +380,7 @@ const OvertimeHistory: React.FC<OvertimeHistoryProps> = ({ refreshKey }) => {
                     <span className="text-emerald-400 font-semibold">
                       {request.total_hours.toFixed(2)} hrs
                     </span>
+                    <span className="text-slate-500">· {OT_TYPE_LABELS[request.ot_type || 'regular']}</span>
                   </div>
                 </div>
 

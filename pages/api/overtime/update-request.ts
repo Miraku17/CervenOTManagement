@@ -1,6 +1,8 @@
 import type { NextApiResponse } from 'next';
 import { supabaseAdmin as supabase } from '@/lib/supabase-server';
 import { withAuth, type AuthenticatedRequest } from '@/lib/apiAuth';
+import { computeOvertime, isOvertimeType } from '@/lib/overtimeRules';
+import { loadOvertimeDay, overtimeFilingError } from '@/lib/overtimeFiling';
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (req.method !== 'PUT') {
@@ -13,7 +15,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     return res.status(500).json({ error: 'Server configuration error' });
   }
 
-  const { id, startTime, endTime, reason } = req.body;
+  const { id, startTime, endTime, reason, otType } = req.body;
 
   const userId = req.user?.id;
 
@@ -23,6 +25,9 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
 
   if (!id || !startTime || !endTime || !reason) {
     return res.status(400).json({ error: 'Please provide id, start time, end time, and reason.' });
+  }
+  if (!isOvertimeType(otType)) {
+    return res.status(400).json({ error: 'Please choose an OT type.' });
   }
 
   try {
@@ -45,24 +50,13 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       });
     }
 
-    // Calculate total hours (handles overnight shifts)
-    const calculateHours = (start: string, end: string): number => {
-      const [startHour, startMin] = start.split(':').map(Number);
-      const [endHour, endMin] = end.split(':').map(Number);
-
-      let startMinutes = startHour * 60 + startMin;
-      let endMinutes = endHour * 60 + endMin;
-
-      // If end time is less than start time, it means overnight shift (next day)
-      if (endMinutes < startMinutes) {
-        endMinutes += 24 * 60; // Add 24 hours in minutes
-      }
-
-      const diffMinutes = endMinutes - startMinutes;
-      return Number((diffMinutes / 60).toFixed(2)); // Convert to hours with 2 decimals
-    };
-
-    const totalHours = calculateHours(startTime, endTime);
+    // Same rules as filing (lib/overtimeRules, lib/overtimeFiling)
+    const date = existingRequest.overtime_date;
+    const filingError = overtimeFilingError(await loadOvertimeDay(userId, date), date, startTime, endTime, otType);
+    if (filingError) {
+      return res.status(400).json({ error: filingError });
+    }
+    const ot = computeOvertime(startTime, endTime);
     const now = new Date();
 
     // Update the overtime request
@@ -71,7 +65,10 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       .update({
         start_time: startTime,
         end_time: endTime,
-        total_hours: totalHours,
+        total_hours: ot.paidHours,
+        meal_break_minutes: ot.mealBreakMinutes,
+        night_diff_hours: ot.nightDiffHours,
+        ot_type: otType,
         reason: reason,
         updated_at: now.toISOString()
       })
