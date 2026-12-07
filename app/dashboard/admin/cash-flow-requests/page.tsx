@@ -18,6 +18,7 @@ interface CashAdvance {
   amount: number;
   purpose: string | null;
   status: 'pending' | 'approved' | 'rejected';
+  liquidation_status?: 'unliquidated' | 'in_progress' | 'liquidated' | null;
   date_requested: string;
   date_approved: string | null;
   rejection_reason: string | null;
@@ -58,6 +59,29 @@ interface CashAdvance {
   } | null;
 }
 
+const LIQUIDATION_LABELS: Record<string, string> = {
+  all: 'All',
+  unliquidated: 'Unliquidated',
+  in_progress: 'In progress',
+  liquidated: 'Liquidated',
+};
+
+const LIQUIDATION_BADGE_STYLES: Record<string, string> = {
+  unliquidated: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+  in_progress: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+  liquidated: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+};
+
+// Personal or not-yet-approved CAs aren't liquidated: show a dash
+const getLiquidationBadge = (status?: string | null) =>
+  status ? (
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium border ${LIQUIDATION_BADGE_STYLES[status]}`}>
+      {LIQUIDATION_LABELS[status]}
+    </span>
+  ) : (
+    <span className="text-slate-500">—</span>
+  );
+
 interface CashAdvanceResponse {
   cashAdvances: CashAdvance[];
   pagination: {
@@ -74,7 +98,8 @@ const fetchCashAdvances = async (
   status?: string,
   type?: string,
   position?: string,
-  search?: string
+  search?: string,
+  liquidation?: string
 ): Promise<CashAdvanceResponse> => {
   const params = new URLSearchParams({
     page: page.toString(),
@@ -92,6 +117,9 @@ const fetchCashAdvances = async (
   }
   if (search) {
     params.append('search', search);
+  }
+  if (liquidation && liquidation !== 'all') {
+    params.append('liquidation', liquidation);
   }
 
   const response = await fetch(`/api/cash-advance/get?${params.toString()}`);
@@ -112,6 +140,8 @@ export default function CashFlowRequestsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [positionFilter, setPositionFilter] = useState<string>('all');
+  const [liquidationFilter, setLiquidationFilter] = useState<string>('all');
+  const [isLiquidationDropdownOpen, setIsLiquidationDropdownOpen] = useState(false);
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
   const [isPositionDropdownOpen, setIsPositionDropdownOpen] = useState(false);
@@ -168,8 +198,8 @@ export default function CashFlowRequestsPage() {
   }, [searchInput]);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['cash-advances', currentPage, pageLimit, statusFilter, typeFilter, positionFilter, nameSearch],
-    queryFn: () => fetchCashAdvances(currentPage, pageLimit, statusFilter, typeFilter, positionFilter, nameSearch),
+    queryKey: ['cash-advances', currentPage, pageLimit, statusFilter, typeFilter, positionFilter, nameSearch, liquidationFilter],
+    queryFn: () => fetchCashAdvances(currentPage, pageLimit, statusFilter, typeFilter, positionFilter, nameSearch, liquidationFilter),
   });
 
   const cashAdvances = data?.cashAdvances || [];
@@ -242,6 +272,9 @@ export default function CashFlowRequestsPage() {
       if (positionFilter && positionFilter !== 'all') {
         params.append('position', positionFilter);
       }
+      if (liquidationFilter !== 'all') {
+        params.append('liquidation', liquidationFilter);
+      }
 
       const response = await fetch(`/api/cash-advance/export?${params.toString()}`);
       const result = await response.json();
@@ -301,6 +334,7 @@ export default function CashFlowRequestsPage() {
       'Date Requested',
       'Purpose',
       'Status',
+      'Liquidation',
       'Reviewed By',
       'Date Reviewed',
       'Reviewer Comment'
@@ -335,6 +369,7 @@ export default function CashFlowRequestsPage() {
         dateRequested,
         purpose,
         status,
+        row.liquidation_status ? LIQUIDATION_LABELS[row.liquidation_status] : 'N/A',
         reviewedBy,
         dateReviewed,
         reviewerComment
@@ -355,6 +390,7 @@ export default function CashFlowRequestsPage() {
       { wch: 15 },  // Date Requested
       { wch: 35 },  // Purpose
       { wch: 12 },  // Status
+      { wch: 14 },  // Liquidation
       { wch: 20 },  // Reviewed By
       { wch: 20 },  // Date Reviewed
       { wch: 30 }   // Reviewer Comment
@@ -576,6 +612,7 @@ export default function CashFlowRequestsPage() {
                 setIsStatusDropdownOpen(!isStatusDropdownOpen);
                 setIsTypeDropdownOpen(false);
                 setIsPositionDropdownOpen(false);
+                setIsLiquidationDropdownOpen(false);
               }}
               className="flex items-center gap-2 px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-slate-300 hover:bg-slate-700 transition-colors"
             >
@@ -611,6 +648,7 @@ export default function CashFlowRequestsPage() {
                 setIsTypeDropdownOpen(!isTypeDropdownOpen);
                 setIsStatusDropdownOpen(false);
                 setIsPositionDropdownOpen(false);
+                setIsLiquidationDropdownOpen(false);
               }}
               className="flex items-center gap-2 px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-slate-300 hover:bg-slate-700 transition-colors"
             >
@@ -639,6 +677,42 @@ export default function CashFlowRequestsPage() {
             )}
           </div>
 
+          {/* Liquidation Filter */}
+          <div className="relative">
+            <button
+              onClick={() => {
+                setIsLiquidationDropdownOpen(!isLiquidationDropdownOpen);
+                setIsStatusDropdownOpen(false);
+                setIsTypeDropdownOpen(false);
+                setIsPositionDropdownOpen(false);
+              }}
+              className="flex items-center gap-2 px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-slate-300 hover:bg-slate-700 transition-colors"
+            >
+              <Filter size={16} />
+              <span>Liquidation: {LIQUIDATION_LABELS[liquidationFilter]}</span>
+              <ChevronDown size={16} className={`transition-transform ${isLiquidationDropdownOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {isLiquidationDropdownOpen && (
+              <div className="absolute z-10 mt-2 w-44 bg-slate-800 border border-slate-700 rounded-lg shadow-xl">
+                {Object.entries(LIQUIDATION_LABELS).map(([value, label]) => (
+                  <button
+                    key={value}
+                    onClick={() => {
+                      setLiquidationFilter(value);
+                      setIsLiquidationDropdownOpen(false);
+                      setCurrentPage(1);
+                    }}
+                    className={`w-full text-left px-4 py-2 text-sm hover:bg-slate-700 transition-colors first:rounded-t-lg last:rounded-b-lg ${
+                      liquidationFilter === value ? 'text-blue-400 bg-slate-700/50' : 'text-slate-300'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* Position Filter */}
           <div className="relative">
             <button
@@ -646,6 +720,7 @@ export default function CashFlowRequestsPage() {
                 setIsPositionDropdownOpen(!isPositionDropdownOpen);
                 setIsStatusDropdownOpen(false);
                 setIsTypeDropdownOpen(false);
+                setIsLiquidationDropdownOpen(false);
               }}
               className="flex items-center gap-2 px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-slate-300 hover:bg-slate-700 transition-colors"
             >
@@ -753,7 +828,8 @@ export default function CashFlowRequestsPage() {
                 <p className="text-slate-400">
                   Status: <span className="text-white">{statusFilter === 'all' ? 'All' : statusFilter}</span>,
                   Type: <span className="text-white">{typeFilter === 'all' ? 'All' : typeFilter}</span>,
-                  Position: <span className="text-white">{positionFilter === 'all' ? 'All' : positionFilter}</span>
+                  Position: <span className="text-white">{positionFilter === 'all' ? 'All' : positionFilter}</span>,
+                  Liquidation: <span className="text-white">{LIQUIDATION_LABELS[liquidationFilter]}</span>
                 </p>
               </div>
             </div>
@@ -810,6 +886,7 @@ export default function CashFlowRequestsPage() {
                   <th className="text-left px-6 py-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Purpose</th>
                   <th className="text-left px-6 py-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Approval</th>
                   <th className="text-left px-6 py-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
+                  <th className="text-left px-6 py-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Liquidation</th>
                   <th className="text-left px-6 py-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
@@ -858,6 +935,7 @@ export default function CashFlowRequestsPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4">{getStatusBadge(request.status)}</td>
+                    <td className="px-6 py-4">{getLiquidationBadge(request.liquidation_status)}</td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
                         <button
