@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Clock, AlertCircle, Loader2, Check, Trash2, Edit3 } from 'lucide-react';
 import { format } from 'date-fns';
+import { OT_TYPES, OT_TYPE_LABELS, computeOvertime, type OvertimeType } from '@/lib/overtimeRules';
 
 interface PendingRequest {
   id: string;
@@ -12,7 +13,21 @@ interface PendingRequest {
   reason: string;
   status: string;
   level1_status: string | null;
+  ot_type?: OvertimeType;
+  night_diff_hours?: number | null;
 }
+
+interface DayInfo {
+  holidayName: string | null;
+  isRestDay: boolean;
+  shift: string | null;
+  clocked: string | null;
+  workedMinutes: number;
+  hasOpenSession: boolean;
+  suggestedType: OvertimeType;
+}
+
+const formatMinutes = (mins: number) => `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`;
 
 interface FileOvertimeModalProps {
   isOpen: boolean;
@@ -27,7 +42,9 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
     startTime: '',
     endTime: '',
     reason: '',
+    otType: 'regular' as OvertimeType,
   });
+  const [dayInfo, setDayInfo] = useState<DayInfo | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isCheckingDate, setIsCheckingDate] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,8 +73,13 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
     setError(null);
 
     try {
-      const response = await fetch('/api/overtime/my-requests');
+      const [response, dayResponse] = await Promise.all([
+        fetch('/api/overtime/my-requests'),
+        fetch(`/api/overtime/day-info?date=${date}`),
+      ]);
       const data = await response.json();
+      const day: DayInfo | null = dayResponse.ok ? await dayResponse.json() : null;
+      setDayInfo(day);
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to check existing requests');
@@ -77,6 +99,7 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
           startTime: existing.start_time.slice(0, 5), // Format HH:mm
           endTime: existing.end_time.slice(0, 5),
           reason: existing.reason,
+          otType: existing.ot_type || 'regular',
         });
       } else {
         setPendingRequest(null);
@@ -87,6 +110,7 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
             startTime: '',
             endTime: '',
             reason: '',
+            otType: day?.suggestedType || 'regular',
           }));
         }
       }
@@ -131,6 +155,7 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
             startTime: formData.startTime,
             endTime: formData.endTime,
             reason: formData.reason,
+            otType: formData.otType,
           }),
         });
 
@@ -152,6 +177,7 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
             startTime: formData.startTime,
             endTime: formData.endTime,
             reason: formData.reason,
+            otType: formData.otType,
           }),
         });
 
@@ -203,11 +229,13 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
     setPendingRequest(null);
     setIsEditMode(false);
     setShowDeleteConfirm(false);
+    setDayInfo(null);
     setFormData({
       date: format(new Date(), 'yyyy-MM-dd'),
       startTime: '',
       endTime: '',
       reason: '',
+      otType: 'regular',
     });
     onClose();
   };
@@ -221,6 +249,8 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
   };
 
   if (!isOpen) return null;
+
+  const preview = formData.startTime && formData.endTime ? computeOvertime(formData.startTime, formData.endTime) : null;
 
   const modalContent = (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
@@ -317,9 +347,10 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-400 mb-1">Total Hours</label>
+                <label className="block text-sm font-medium text-slate-400 mb-1">Paid OT Hours</label>
                 <p className="text-white bg-slate-800 px-4 py-2.5 rounded-xl border border-slate-700 font-mono font-semibold">
-                  {pendingRequest.total_hours.toFixed(2)} hours
+                  {pendingRequest.total_hours.toFixed(2)} hours · {OT_TYPE_LABELS[pendingRequest.ot_type || 'regular']}
+                  {pendingRequest.night_diff_hours ? ` · Night diff ${Number(pendingRequest.night_diff_hours).toFixed(2)} h` : ''}
                 </p>
               </div>
 
@@ -380,7 +411,33 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
                   disabled={isEditMode || isCheckingDate}
                   className="w-full bg-slate-950 border border-slate-700 text-white px-4 py-2.5 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none [color-scheme:dark] disabled:opacity-50 disabled:cursor-not-allowed"
                 />
+                {dayInfo && !isCheckingDate && (
+                  <p className="text-xs text-slate-400 mt-1.5">
+                    {dayInfo.holidayName ? `Holiday: ${dayInfo.holidayName} · ` : ''}
+                    {dayInfo.isRestDay ? 'Rest day · ' : dayInfo.shift ? `Shift ${dayInfo.shift} · ` : ''}
+                    {dayInfo.hasOpenSession
+                      ? 'Still clocked in'
+                      : dayInfo.clocked
+                        ? `Clocked ${dayInfo.clocked} (${formatMinutes(dayInfo.workedMinutes)})`
+                        : 'No clock-in yet'}
+                  </p>
+                )}
               </div>
+
+              {!isCheckingDate && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-400 mb-1.5">OT Type</label>
+                  <select
+                    value={formData.otType}
+                    onChange={(e) => setFormData({ ...formData, otType: e.target.value as OvertimeType })}
+                    className="w-full bg-slate-950 border border-slate-700 text-white px-4 py-2.5 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+                  >
+                    {OT_TYPES.map((t) => (
+                      <option key={t} value={t}>{OT_TYPE_LABELS[t]}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               {isCheckingDate ? (
                 <div className="p-8 flex flex-col items-center justify-center">
@@ -424,6 +481,15 @@ const FileOvertimeModal: React.FC<FileOvertimeModalProps> = ({ isOpen, onClose, 
                           </p>
                         </div>
                       </div>
+                    </div>
+                  )}
+
+                  {preview && (
+                    <div className="p-3 bg-slate-800/60 border border-slate-700 rounded-xl text-sm text-slate-300">
+                      Paid OT <span className="font-mono font-semibold text-white">{preview.paidHours.toFixed(2)} h</span>
+                      {preview.mealBreakMinutes > 0 && <> · Meal break −{formatMinutes(preview.mealBreakMinutes)}</>}
+                      {preview.nightDiffHours > 0 && <> · Night diff <span className="font-mono">{preview.nightDiffHours.toFixed(2)} h</span></>}
+                      <p className="text-xs text-slate-500 mt-1">Rounded down to 15 minutes. Meal breaks (6–7 AM, 12–1 PM, 6–7 PM) are deducted when OT is over 4 hours.</p>
                     </div>
                   )}
 

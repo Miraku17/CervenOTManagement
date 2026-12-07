@@ -1,6 +1,8 @@
 import type { NextApiResponse } from 'next';
 import { supabaseAdmin as supabase } from '@/lib/supabase-server';
 import { withAuth, type AuthenticatedRequest } from '@/lib/apiAuth';
+import { computeOvertime, isOvertimeType } from '@/lib/overtimeRules';
+import { loadOvertimeDay, overtimeFilingError } from '@/lib/overtimeFiling';
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -13,7 +15,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     return res.status(500).json({ error: 'Server configuration error' });
   }
 
-  const { date, startTime, endTime, reason } = req.body;
+  const { date, startTime, endTime, reason, otType } = req.body;
 
   // Use authenticated user ID from middleware
   const userId = req.user?.id;
@@ -26,29 +28,16 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (!date || !startTime || !endTime || !reason) {
     return res.status(400).json({ error: 'Please provide date, start time, end time, and reason.' });
   }
+  if (!isOvertimeType(otType)) {
+    return res.status(400).json({ error: 'Please choose an OT type.' });
+  }
 
   try {
     const now = new Date();
     const requestedDate = date; // Already in yyyy-MM-dd format
 
-    // Calculate total hours (handles overnight shifts)
-    const calculateHours = (start: string, end: string): number => {
-      const [startHour, startMin] = start.split(':').map(Number);
-      const [endHour, endMin] = end.split(':').map(Number);
-
-      let startMinutes = startHour * 60 + startMin;
-      let endMinutes = endHour * 60 + endMin;
-
-      // If end time is less than start time, it means overnight shift (next day)
-      if (endMinutes < startMinutes) {
-        endMinutes += 24 * 60; // Add 24 hours in minutes
-      }
-
-      const diffMinutes = endMinutes - startMinutes;
-      return Number((diffMinutes / 60).toFixed(2)); // Convert to hours with 2 decimals
-    };
-
-    const totalHours = calculateHours(startTime, endTime);
+    // Meal break, 15-minute rounding and night diff (lib/overtimeRules)
+    const ot = computeOvertime(startTime, endTime);
 
     // Check user position for special rules
     const { data: userProfile, error: positionError } = await supabase
@@ -91,13 +80,22 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       }
     }
 
+    // Completed 9-hour duty, inside IN/OUT, outside the shift, type matches the day
+    const filingError = overtimeFilingError(await loadOvertimeDay(userId, requestedDate), requestedDate, startTime, endTime, otType);
+    if (filingError) {
+      return res.status(400).json({ error: filingError });
+    }
+
     // Create the overtime request in overtime_v2
     const overtimeRequestData: any = {
       requested_by: userId,
       overtime_date: requestedDate,
       start_time: startTime,
       end_time: endTime,
-      total_hours: totalHours,
+      total_hours: ot.paidHours,
+      meal_break_minutes: ot.mealBreakMinutes,
+      night_diff_hours: ot.nightDiffHours,
+      ot_type: otType,
       reason: reason,
       status: isOperationsManager ? 'approved' : 'pending',
       requested_at: now.toISOString(),

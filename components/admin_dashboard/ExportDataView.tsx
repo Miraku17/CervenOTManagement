@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Employee } from '@/types';
 import { Search, User, X, FileDown } from 'lucide-react';
 import * as XLSX from 'xlsx-js-style';
+import { OT_TYPE_LABELS, type OvertimeType } from '@/lib/overtimeRules';
 
 interface ExportDataViewProps {
   employees: Employee[];
@@ -441,6 +442,9 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
       'OT End Time',
       'Total OT Hours',
       'Total OT (H:M)',
+      'OT Type',
+      'Meal Break (H)',
+      'OT Night Diff (H)',
       'Reason',
       'Level 1 Status',
       'Level 1 Reviewer',
@@ -526,6 +530,9 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
         otEndTime,
         totalOTHours,
         totalOTHoursMinutes,
+        OT_TYPE_LABELS[row.ot_type as OvertimeType] || OT_TYPE_LABELS.regular,
+        row.meal_break_minutes != null ? (row.meal_break_minutes / 60).toFixed(2) : '',
+        row.night_diff_hours != null ? Number(row.night_diff_hours).toFixed(2) : '',
         reason,
         level1Status,
         level1Reviewer,

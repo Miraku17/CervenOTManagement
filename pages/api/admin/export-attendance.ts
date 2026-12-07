@@ -3,6 +3,7 @@ import { supabaseAdmin as supabase } from '@/lib/supabase-server';
 import { withAuth, type AuthenticatedRequest } from '@/lib/apiAuth';
 import { userHasPermission } from '@/lib/permissions';
 import { fromZonedTime } from 'date-fns-tz';
+import { scheduledShiftWindow } from '@/lib/shiftWindow';
 
 const PHILIPPINE_TZ = 'Asia/Manila';
 
@@ -69,19 +70,6 @@ function calculateNightDiffMinutes(timeIn: Date, timeOut: Date): number {
   }
 
   return Math.round(totalNightMinutes);
-}
-
-// Scheduled shift for a PH date as epoch ms; an end at or before the start means it ends the next day.
-// null for rest days and days without shift times: their ND falls back to the actual IN/OUT.
-function scheduledShiftWindow(
-  date: string,
-  schedule?: { is_rest_day?: boolean | null; shift_start?: string | null; shift_end?: string | null }
-): { start: number; end: number } | null {
-  if (!schedule || schedule.is_rest_day || !schedule.shift_start || !schedule.shift_end) return null;
-  const start = fromZonedTime(`${date}T${schedule.shift_start}`, PHILIPPINE_TZ).getTime();
-  let end = fromZonedTime(`${date}T${schedule.shift_end}`, PHILIPPINE_TZ).getTime();
-  if (end <= start) end += 24 * 60 * 60 * 1000; // PH has no DST, so a day is always 24h
-  return { start, end };
 }
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {

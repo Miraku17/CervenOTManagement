@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, X, Clock, AlertCircle, Loader2, Calendar, User, Filter, ChevronLeft, ChevronRight, ArrowUpDown } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { ConfirmModal } from '@/components/ConfirmModal';
+import { OT_TYPE_LABELS, type OvertimeType } from '@/lib/overtimeRules';
 
 interface ProfileData {
   first_name: string;
@@ -20,6 +21,9 @@ interface OvertimeRequest {
   start_time: string;
   end_time: string;
   total_hours: number;
+  ot_type?: OvertimeType;
+  meal_break_minutes?: number | null;
+  night_diff_hours?: number | null;
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
   level1_status: 'pending' | 'approved' | 'rejected' | null;
@@ -385,6 +389,11 @@ const OvertimeRequestsView: React.FC<OvertimeRequestsViewProps> = ({
                   <p className="text-slate-200 mt-1 font-mono text-lg font-bold">
                     {formatHoursMinutes(selectedRequest.total_hours)}
                   </p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {OT_TYPE_LABELS[selectedRequest.ot_type || 'regular']}
+                    {selectedRequest.meal_break_minutes ? ` · Meal break −${selectedRequest.meal_break_minutes} min` : ''}
+                    {selectedRequest.night_diff_hours ? ` · Night diff ${Number(selectedRequest.night_diff_hours).toFixed(2)} h` : ''}
+                  </p>
                 </div>
                 <div>
                   <label className="text-xs text-slate-500 uppercase font-medium">Requested At</label>
@@ -581,6 +590,7 @@ const OvertimeRequestsView: React.FC<OvertimeRequestsViewProps> = ({
                             </td>
                             <td className="px-6 py-4 font-mono text-slate-300 font-semibold">
                               {formatHoursMinutes(request.total_hours)}
+                              <div className="text-xs font-sans font-normal text-slate-500">{OT_TYPE_LABELS[request.ot_type || 'regular']}</div>
                             </td>
                             <td className="px-6 py-4">
                               {request.level1_status ? (
@@ -868,6 +878,7 @@ const OvertimeRequestsView: React.FC<OvertimeRequestsViewProps> = ({
                     </td>
                     <td className="px-6 py-4 font-mono text-slate-300 font-semibold">
                       {formatHoursMinutes(request.total_hours)}
+                      <div className="text-xs font-sans font-normal text-slate-500">{OT_TYPE_LABELS[request.ot_type || 'regular']}</div>
                     </td>
                     {/* Level 1 Status */}
                     <td className="px-6 py-4">
