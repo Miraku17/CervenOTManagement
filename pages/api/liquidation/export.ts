@@ -81,7 +81,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       }
     }
 
-    const { startDate, endDate, userId } = req.query;
+    const { startDate, endDate, userId, status } = req.query;
 
     if (!startDate || !endDate) {
       return res.status(400).json({ error: 'Start date and end date are required' });
@@ -148,6 +148,11 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     // Filter by specific user if provided
     if (userId) {
       query = query.eq('user_id', userId as string);
+    }
+
+    // Same status filter as the liquidation list page
+    if (status && status !== 'all') {
+      query = query.eq('status', status as string);
     }
 
     // Filter out confidential liquidations based on user's position

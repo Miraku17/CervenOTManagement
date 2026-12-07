@@ -496,6 +496,9 @@ export default function LiquidationRequestsPage() {
       if (type === 'individual' && selectedEmployee) {
         params.append('userId', selectedEmployee.id);
       }
+      if (statusFilter !== 'all') {
+        params.append('status', statusFilter);
+      }
 
       const response = await fetch(`/api/liquidation/export?${params.toString()}`);
       const result = await response.json();
@@ -1284,6 +1287,9 @@ export default function LiquidationRequestsPage() {
                     />
                   </div>
                 </div>
+                <p className="text-xs text-slate-400 mt-3">
+                  Status: <span className="text-white">{statusFilter === 'all' ? 'All' : statusFilter === 'level1_approved' ? 'Level 1 Approved' : statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}</span> (uses the Status filter on the page)
+                </p>
               </div>
 
               {/* Export Options */}
