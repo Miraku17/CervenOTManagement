@@ -51,9 +51,9 @@ export const ActiveEmployeesModal: React.FC<ActiveEmployeesModalProps> = ({
               <Clock className="w-6 h-6 text-violet-400" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-white">Active Employees</h3>
+              <h3 className="text-lg font-bold text-white">Not Yet Out</h3>
               <p className="text-slate-400 text-sm mt-0.5">
-                {isLoading ? 'Loading...' : `${employees.length} employee${employees.length !== 1 ? 's' : ''} currently working`}
+                {isLoading ? 'Loading...' : `${employees.length} employee${employees.length !== 1 ? 's' : ''} clocked in, not yet out`}
               </p>
             </div>
           </div>
@@ -91,7 +91,7 @@ export const ActiveEmployeesModal: React.FC<ActiveEmployeesModalProps> = ({
                           {employee.employeeName}
                         </p>
                         <span className="text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap text-emerald-400 bg-emerald-400/10 border border-emerald-400/20">
-                          Active
+                          Not yet out
                         </span>
                       </div>
                       <p className="text-xs text-slate-400 truncate">{employee.email}</p>
@@ -143,7 +143,7 @@ export const ActiveEmployeesModal: React.FC<ActiveEmployeesModalProps> = ({
               <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-800 mb-4">
                 <Clock className="w-8 h-8 text-slate-600" />
               </div>
-              <p className="text-slate-400 text-sm">No employees are currently active</p>
+              <p className="text-slate-400 text-sm">Everyone has clocked out</p>
             </div>
           )}
         </div>

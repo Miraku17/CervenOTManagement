@@ -1,6 +1,8 @@
 import type { NextApiResponse } from 'next';
 import { supabaseAdmin as supabase } from '@/lib/supabase-server';
 import { withAuth, AuthenticatedRequest } from '@/lib/apiAuth';
+import { phDate } from '@/lib/shiftWindow';
+import { findNoLogIn } from '@/lib/noLogIn';
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -14,13 +16,15 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   }
 
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = phDate(Date.now());
+    const yesterday = phDate(Date.now() - 24 * 60 * 60 * 1000);
 
-    // Get today's attendance
-    const { data: todayAttendance, error: todayError } = await supabase
+    // Attendance for yesterday and today (PH): a night shift started yesterday can still be open
+    const { data: recentAttendance, error: todayError } = await supabase
       .from('attendance')
-      .select('user_id, time_out')
-      .eq('date', today);
+      .select('user_id, date, time_out')
+      .in('date', [yesterday, today]);
+    const todayAttendance = recentAttendance?.filter(a => a.date === today);
 
     if (todayError) throw todayError;
 
@@ -37,9 +41,9 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     const clockedInTodaySet = new Set(todayAttendance?.map(a => a.user_id) || []);
     const clockedInCount = clockedInTodaySet.size;
 
-    // Count unique active users (those with at least one session without time_out)
+    // Not yet out: users with a session (started yesterday or today) without time_out
     const activeUserIds = new Set(
-      todayAttendance?.filter(a => !a.time_out).map(a => a.user_id) || []
+      recentAttendance?.filter(a => !a.time_out).map(a => a.user_id) || []
     );
     const activeNow = activeUserIds.size;
     const inactiveNow = (totalEmployees || 0) - activeNow;
@@ -74,6 +78,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
         clockedInToday: clockedInCount,
         activeNow: activeNow,
         inactiveNow: inactiveNow,
+        noLogIn: (await findNoLogIn()).length,
         overtimeRequests: overtimeRequests || 0,
         weeklyHours: totalHours,
       }

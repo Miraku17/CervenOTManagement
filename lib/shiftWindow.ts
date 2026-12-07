@@ -17,3 +17,6 @@ export function scheduledShiftWindow(
   if (end <= start) end += 24 * 60 * 60 * 1000; // PH has no DST, so a day is always 24h
   return { start, end };
 }
+
+/** PH calendar date (YYYY-MM-DD) of an instant. */
+export const phDate = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: PHILIPPINE_TZ });
