@@ -229,14 +229,11 @@ const LeaveRequestsView: React.FC<LeaveRequestsViewProps> = ({ canApprove = true
 
     setIsExporting(true);
     try {
-      // Filter requests by date range
-      const filteredByDate = requests.filter(req => {
-        const reqDate = new Date(req.created_at);
-        const start = new Date(startDate);
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999); // Include the entire end date
-        return reqDate >= start && reqDate <= end;
-      });
+      // Include leaves whose leave dates overlap the selected period (payroll cutoff),
+      // not when they were filed. Dates are YYYY-MM-DD strings, so string compare is safe.
+      const filteredByDate = requests.filter(req =>
+        req.start_date <= endDate && req.end_date >= startDate
+      );
 
       // Sort by employee surname (last name), then by first name
       const sortedRequests = [...filteredByDate].sort((a, b) => {
