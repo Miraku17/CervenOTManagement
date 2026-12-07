@@ -151,6 +151,9 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
 
     let currentRow = 2;
 
+    // Today in PH as YYYY-MM-DD: today and future days aren't tagged LWOP (they haven't happened yet)
+    const todayPH = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+
     for (const employee of sortedEmployees) {
       // Add header row
       reportData.push(['EMPLOYEE NAME', 'TIME STAMP', 'TIME IN', 'TIME OUT', 'WORK HOURS', 'SHIFT SCHEDULE', 'REMARKS', 'NO. OF LATE HH:MM', 'TOTAL LATE MINUTES', 'NO. OF DAYS', 'HOLIDAY STATUS', 'NIGHT DIFF (HH:MM)']);
@@ -287,6 +290,10 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
             remarks = `${holiday.holiday_type} - ${holiday.name}`.toUpperCase();
             reportData.push([employee.name, formattedDate, '', '', '', shiftSchedule, remarks, '', '', '', holidayStatus, '']);
             rowStyles.push({ row: currentRow, type: 'holiday' });
+          } else if (date < todayPH) {
+            // No IN/OUT on a past workday (not holiday, rest day or approved leave): absent
+            reportData.push([employee.name, formattedDate, '', '', '', shiftSchedule, 'LWOP', '', '', '', holidayStatus, '']);
+            rowStyles.push({ row: currentRow, type: 'leave' });
           } else {
             reportData.push([employee.name, formattedDate, '', '', '', shiftSchedule, '', '', '', '', holidayStatus, '']);
             rowStyles.push({ row: currentRow, type: 'data' });
