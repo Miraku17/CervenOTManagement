@@ -143,7 +143,8 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       )
       .gte('liquidation_date', startDate as string)
       .lte('liquidation_date', endDate as string)
-      .order('liquidation_date', { ascending: true });
+      .order('liquidation_date', { ascending: true })
+      .order('expense_date', { referencedTable: 'liquidation_items', ascending: true });
 
     // Filter by specific user if provided
     if (userId) {

@@ -2,11 +2,13 @@ import type { NextApiResponse } from 'next';
 import { supabaseAdmin } from '@/lib/supabase-server';
 import { withAuth, AuthenticatedRequest } from '@/lib/apiAuth';
 import { userHasPermission } from '@/lib/permissions';
+import { findProfileIdsByName } from '@/lib/profileSearch';
 
 interface LiquidationQueryParams {
   page?: string;
   limit?: string;
   status?: string;
+  search?: string;
 }
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
@@ -91,7 +93,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     }
 
     // Get query parameters
-    const { page = '1', limit = '20', status }: LiquidationQueryParams = req.query;
+    const { page = '1', limit = '20', status, search }: LiquidationQueryParams = req.query;
     const pageNum = parseInt(page as string, 10);
     const limitNum = parseInt(limit as string, 10);
     const offset = (pageNum - 1) * limitNum;
@@ -162,11 +164,24 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       `,
         { count: 'exact' }
       )
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .order('expense_date', { referencedTable: 'liquidation_items', ascending: true });
 
     // Apply status filter
     if (status && status !== 'all') {
       query = query.eq('status', status);
+    }
+
+    // Employee name search
+    if (search && search.trim()) {
+      const matchingIds = await findProfileIdsByName(search);
+      if (matchingIds.length === 0) {
+        return res.status(200).json({
+          liquidations: [],
+          pagination: { total: 0, page: pageNum, limit: limitNum, totalPages: 0 },
+        });
+      }
+      query = query.in('user_id', matchingIds);
     }
 
     // Filter out confidential liquidations based on user's position

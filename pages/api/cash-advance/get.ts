@@ -2,6 +2,7 @@ import type { NextApiResponse } from 'next';
 import { supabaseAdmin } from '@/lib/supabase-server';
 import { withAuth, AuthenticatedRequest } from '@/lib/apiAuth';
 import { userHasPermission } from '@/lib/permissions';
+import { findProfileIdsByName } from '@/lib/profileSearch';
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -83,7 +84,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     }
 
     // Get query parameters
-    const { status, type, position, page = '1', limit = '20' } = req.query;
+    const { status, type, position, search, page = '1', limit = '20' } = req.query;
     const pageNum = parseInt(page as string, 10);
     const limitNum = parseInt(limit as string, 10);
     const offset = (pageNum - 1) * limitNum;
@@ -130,6 +131,18 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
 
     if (type && type !== 'all') {
       query = query.eq('type', type);
+    }
+
+    // Employee name search
+    if (typeof search === 'string' && search.trim()) {
+      const matchingIds = await findProfileIdsByName(search);
+      if (matchingIds.length === 0) {
+        return res.status(200).json({
+          cashAdvances: [],
+          pagination: { total: 0, page: pageNum, limit: limitNum, totalPages: 0 },
+        });
+      }
+      query = query.in('requested_by', matchingIds);
     }
 
     // Filter by position

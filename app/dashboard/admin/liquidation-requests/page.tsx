@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Receipt, Filter, ChevronDown, Loader2, CheckCircle, XCircle, Clock, Eye, AlertTriangle, FileDown, FolderDown, X, User, Pencil, Trash2, Calendar } from 'lucide-react';
+import { Receipt, Filter, ChevronDown, Loader2, CheckCircle, XCircle, Clock, Eye, AlertTriangle, FileDown, FolderDown, X, User, Pencil, Trash2, Calendar, Search } from 'lucide-react';
 import {
   Select,
   SelectContent,
@@ -154,7 +154,8 @@ interface Employee {
 const fetchLiquidations = async (
   page: number,
   limit: number,
-  status?: string
+  status?: string,
+  search?: string
 ): Promise<LiquidationResponse> => {
   const params = new URLSearchParams({
     page: page.toString(),
@@ -163,6 +164,9 @@ const fetchLiquidations = async (
 
   if (status && status !== 'all') {
     params.append('status', status);
+  }
+  if (search) {
+    params.append('search', search);
   }
 
   const response = await fetch(`/api/liquidation/get?${params.toString()}`);
@@ -181,6 +185,17 @@ export default function LiquidationRequestsPage() {
   const [pageLimit, setPageLimit] = useState(20);
   const [showAll, setShowAll] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [nameSearch, setNameSearch] = useState('');
+
+  // Debounce the name search so typing doesn't fire a request per keystroke
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setNameSearch(searchInput.trim());
+      setCurrentPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const [selectedLiquidation, setSelectedLiquidation] = useState<Liquidation | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -676,8 +691,8 @@ export default function LiquidationRequestsPage() {
   };
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['admin-liquidations', currentPage, pageLimit, statusFilter],
-    queryFn: () => fetchLiquidations(currentPage, pageLimit, statusFilter),
+    queryKey: ['admin-liquidations', currentPage, pageLimit, statusFilter, nameSearch],
+    queryFn: () => fetchLiquidations(currentPage, pageLimit, statusFilter, nameSearch),
     enabled: canManageLiquidation || canApproveLiquidation || canApproveLevel1 || canApproveLevel2,
   });
 
@@ -896,6 +911,25 @@ export default function LiquidationRequestsPage() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3">
+        {/* Employee name search */}
+        <div className="relative w-full sm:w-72">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4" />
+          <input
+            type="text"
+            list="liquidation-employee-names"
+            placeholder="Search employee name..."
+            aria-label="Search employee name"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="w-full bg-slate-950 border border-slate-700 text-slate-200 pl-9 pr-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm placeholder-slate-500"
+          />
+          <datalist id="liquidation-employee-names">
+            {employees.map((emp) => (
+              <option key={emp.id} value={emp.fullName} />
+            ))}
+          </datalist>
+        </div>
+
         {/* Status Filter */}
         <div className="relative">
           <button
