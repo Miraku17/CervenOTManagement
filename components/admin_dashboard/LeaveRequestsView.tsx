@@ -244,7 +244,7 @@ const LeaveRequestsView: React.FC<LeaveRequestsViewProps> = ({ canApprove = true
 
       // Prepare data for Excel
       const excelData = sortedRequests.map((req) => {
-        const employeeName = `${req.employee.first_name} ${req.employee.last_name}`;
+        const employeeName = [req.employee.last_name, req.employee.first_name].filter(Boolean).join(', ');
         const duration = calculateDuration(req.start_date, req.end_date);
         const reviewer = req.reviewer
           ? `${req.reviewer.first_name} ${req.reviewer.last_name}`
