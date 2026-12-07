@@ -2,6 +2,7 @@ import type { NextApiResponse } from 'next';
 import { supabaseAdmin } from '@/lib/supabase-server';
 import { withAuth, type AuthenticatedRequest } from '@/lib/apiAuth';
 import { userHasPermission } from '@/lib/permissions';
+import { LIQUIDATION_EMBED, applyLiquidationFilter, liquidationStatus } from '@/lib/cashAdvanceLiquidation';
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -9,7 +10,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     return res.status(405).json({ error: `Method ${req.method} Not Allowed` });
   }
 
-  const { startDate, endDate, status, type, position } = req.query;
+  const { startDate, endDate, status, type, position, liquidation } = req.query;
 
   if (!startDate || !endDate) {
     return res.status(400).json({ error: 'Start date and end date are required' });
@@ -95,7 +96,8 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
           id,
           first_name,
           last_name
-        )
+        ),
+        ${LIQUIDATION_EMBED}
       `)
       .gte('date_requested', startDate)
       .lte('date_requested', endDate)
@@ -110,6 +112,8 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     if (type && type !== 'all') {
       query = query.eq('type', type);
     }
+
+    query = applyLiquidationFilter(query, liquidation);
 
     // Filter by position
     if (position && position !== 'all') {
@@ -148,7 +152,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     }
 
     // Sort by surname (last_name) alphabetically, then by first_name
-    const sortedData = (cashAdvances || []).sort((a, b) => {
+    const sortedData = (cashAdvances || []).map((ca: any) => ({ ...ca, liquidation_status: liquidationStatus(ca) })).sort((a: any, b: any) => {
       const lastNameA = a.requester?.last_name || '';
       const lastNameB = b.requester?.last_name || '';
       const lastNameCompare = lastNameA.localeCompare(lastNameB);

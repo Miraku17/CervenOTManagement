@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-server';
 import { withAuth, AuthenticatedRequest } from '@/lib/apiAuth';
 import { userHasPermission } from '@/lib/permissions';
 import { findProfileIdsByName } from '@/lib/profileSearch';
+import { LIQUIDATION_EMBED, applyLiquidationFilter, liquidationStatus } from '@/lib/cashAdvanceLiquidation';
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -84,7 +85,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     }
 
     // Get query parameters
-    const { status, type, position, search, page = '1', limit = '20' } = req.query;
+    const { status, type, position, search, liquidation, page = '1', limit = '20' } = req.query;
     const pageNum = parseInt(page as string, 10);
     const limitNum = parseInt(limit as string, 10);
     const offset = (pageNum - 1) * limitNum;
@@ -119,7 +120,8 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
           id,
           first_name,
           last_name
-        )
+        ),
+        ${LIQUIDATION_EMBED}
       `, { count: 'exact' })
       .is('deleted_at', null) // Exclude soft-deleted records
       .order('created_at', { ascending: false });
@@ -132,6 +134,8 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     if (type && type !== 'all') {
       query = query.eq('type', type);
     }
+
+    query = applyLiquidationFilter(query, liquidation);
 
     // Employee name search
     if (typeof search === 'string' && search.trim()) {
@@ -191,7 +195,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     }
 
     return res.status(200).json({
-      cashAdvances: cashAdvances || [],
+      cashAdvances: (cashAdvances || []).map((ca: any) => ({ ...ca, liquidation_status: liquidationStatus(ca) })),
       pagination: {
         total: count || 0,
         page: pageNum,
