@@ -369,14 +369,14 @@ const LeaveRequestsView: React.FC<LeaveRequestsViewProps> = ({ canApprove = true
     if (confirmation.action === 'approve') {
       return {
         title: 'Approve Leave Request',
-        message: `Are you sure you want to approve the leave request for ${confirmation.employeeName}? This will deduct credits from their balance.`,
+        message: `Are you sure you want to approve the leave request for ${confirmation.employeeName}?`,
         confirmText: 'Approve',
         type: 'info' as const,
       };
     } else {
       return {
         title: 'Reject Leave Request',
-        message: `Are you sure you want to reject the leave request for ${confirmation.employeeName}?`,
+        message: `Are you sure you want to reject the leave request for ${confirmation.employeeName}? Any deducted credits will be returned to their balance.`,
         confirmText: 'Reject',
         type: 'danger' as const,
       };

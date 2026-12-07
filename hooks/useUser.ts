@@ -19,6 +19,7 @@ interface UserProfile extends User {
 export const useUser = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -60,7 +61,10 @@ export const useUser = () => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [reloadKey]);
 
-  return { user, loading };
+  // Re-fetch the profile (e.g. after filing leave changes leave_credits)
+  const refreshUser = () => setReloadKey((k) => k + 1);
+
+  return { user, loading, refreshUser };
 };

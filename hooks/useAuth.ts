@@ -8,7 +8,7 @@ interface LoginCredentials {
 }
 
 export const useAuth = () => {
-  const { user, loading } = useUser();
+  const { user, loading, refreshUser } = useUser();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const login = async ({ email, password }: LoginCredentials) => {
@@ -62,6 +62,7 @@ export const useAuth = () => {
   return {
     user,
     loading,
+    refreshUser,
     login,
     logout,
     isLoggingOut,

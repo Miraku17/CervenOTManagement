@@ -52,28 +52,22 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       return res.status(400).json({ error: 'Request is already processed.' });
     }
 
-    // 2. If approving, deduct leave credits (skip for Leave Without Pay)
-    if (newStatus === 'approved' && request.leave_type !== 'Leave Without Pay' && request.leave_type !== 'Holiday Leave') {
-      const duration = differenceInDays(parseISO(request.end_date), parseISO(request.start_date)) + 1;
+    // 2. Credits are deducted on filing: refund on reject. Requests filed before that
+    //    change (credits_deducted = false) are still deducted here on approval.
+    const deductible = request.leave_type !== 'Leave Without Pay' && request.leave_type !== 'Holiday Leave';
+    const duration = differenceInDays(parseISO(request.end_date), parseISO(request.start_date)) + 1;
+    let delta = 0;
+    if (newStatus === 'rejected' && request.credits_deducted) delta = duration;
+    if (newStatus === 'approved' && deductible && !request.credits_deducted) delta = -duration;
 
-      // Fetch current credits
-      const { data: profile, error: profileError } = await supabaseAdmin
-        .from('profiles')
-        .select('leave_credits')
-        .eq('id', request.employee_id)
-        .single();
+    if (delta !== 0) {
+      const { error: adjustError } = await supabaseAdmin.rpc('adjust_leave_credits', {
+        p_employee_id: request.employee_id,
+        p_delta: delta,
+        p_allow_negative: true, // old approval flow never blocked on balance
+      });
 
-      if (profileError) throw profileError;
-
-      const currentCredits = profile.leave_credits || 0;
-
-      // Deduct credits
-      const { error: updateProfileError } = await supabaseAdmin
-        .from('profiles')
-        .update({ leave_credits: currentCredits - duration })
-        .eq('id', request.employee_id);
-
-      if (updateProfileError) throw updateProfileError;
+      if (adjustError) throw adjustError;
     }
 
     // 3. Update the leave request status
@@ -81,6 +75,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       status: newStatus,
       reviewer_id: adminId,
       reviewed_at: now,
+      credits_deducted: newStatus === 'approved' && deductible,
     };
 
     if (reviewerComment) {
