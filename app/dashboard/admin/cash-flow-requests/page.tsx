@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Wallet, Filter, ChevronDown, Loader2, CheckCircle, XCircle, Clock, Eye, Pencil, Trash2, FileDown, Calendar } from 'lucide-react';
+import { Wallet, Filter, ChevronDown, Loader2, CheckCircle, XCircle, Clock, Eye, Pencil, Trash2, FileDown, Calendar, Search } from 'lucide-react';
 import { format } from 'date-fns';
 import * as XLSX from 'xlsx-js-style';
 import { Pagination } from '@/components/ui/pagination';
@@ -73,7 +73,8 @@ const fetchCashAdvances = async (
   limit: number,
   status?: string,
   type?: string,
-  position?: string
+  position?: string,
+  search?: string
 ): Promise<CashAdvanceResponse> => {
   const params = new URLSearchParams({
     page: page.toString(),
@@ -88,6 +89,9 @@ const fetchCashAdvances = async (
   }
   if (position && position !== 'all') {
     params.append('position', position);
+  }
+  if (search) {
+    params.append('search', search);
   }
 
   const response = await fetch(`/api/cash-advance/get?${params.toString()}`);
@@ -140,9 +144,32 @@ export default function CashFlowRequestsPage() {
   });
   const positions: { id: string; name: string }[] = positionsData || [];
 
+  // Employee names for the search box's dropdown suggestions
+  const { data: employeeNames = [] } = useQuery({
+    queryKey: ['employee-names'],
+    queryFn: async (): Promise<string[]> => {
+      const response = await fetch('/api/employees/get');
+      if (!response.ok) return [];
+      const result = await response.json();
+      return (result.employees || []).map((e: any) => e.fullName || `${e.first_name} ${e.last_name}`);
+    },
+  });
+
+  const [searchInput, setSearchInput] = useState('');
+  const [nameSearch, setNameSearch] = useState('');
+
+  // Debounce the name search so typing doesn't fire a request per keystroke
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setNameSearch(searchInput.trim());
+      setCurrentPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
   const { data, isLoading, error } = useQuery({
-    queryKey: ['cash-advances', currentPage, pageLimit, statusFilter, typeFilter, positionFilter],
-    queryFn: () => fetchCashAdvances(currentPage, pageLimit, statusFilter, typeFilter, positionFilter),
+    queryKey: ['cash-advances', currentPage, pageLimit, statusFilter, typeFilter, positionFilter, nameSearch],
+    queryFn: () => fetchCashAdvances(currentPage, pageLimit, statusFilter, typeFilter, positionFilter, nameSearch),
   });
 
   const cashAdvances = data?.cashAdvances || [];
@@ -523,6 +550,25 @@ export default function CashFlowRequestsPage() {
       {/* Filters and Export Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-3">
+          {/* Employee name search */}
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4" />
+            <input
+              type="text"
+              list="cash-advance-employee-names"
+              placeholder="Search employee name..."
+              aria-label="Search employee name"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="w-full bg-slate-950 border border-slate-700 text-slate-200 pl-9 pr-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm placeholder-slate-500"
+            />
+            <datalist id="cash-advance-employee-names">
+              {[...new Set(employeeNames)].map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </div>
+
           {/* Status Filter */}
           <div className="relative">
             <button

@@ -136,9 +136,9 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
       }
     }
 
-    const sortedEmployees = Array.from(employeeMap.values()).sort((a, b) => {
-      return a.name.localeCompare(b.name);
-    });
+    const sortedEmployees = Array.from(employeeMap.values()).sort((a, b) =>
+      a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName)
+    );
 
     // Build the report
     const reportData: any[][] = [];
@@ -272,12 +272,6 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
 
           if (!record.time_out) {
             remarks = 'ACTIVE';
-          } else if (timeIn && schedule && schedule.shift_start) {
-            const timeInDate = new Date(record.time_in);
-            const scheduledStart = new Date(date + 'T' + schedule.shift_start);
-            if (timeInDate < scheduledStart) {
-              remarks = 'EARLY IN';
-            }
           }
 
           const nightMins = record.daily_night_diff_minutes || 0;

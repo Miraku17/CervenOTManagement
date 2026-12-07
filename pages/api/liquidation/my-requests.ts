@@ -91,6 +91,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
+      .order('expense_date', { referencedTable: 'liquidation_items', ascending: true })
       .range(offset, offset + limitNum - 1);
 
     if (error) {
