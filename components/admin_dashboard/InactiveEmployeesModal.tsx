@@ -4,30 +4,37 @@ import { X, UserX, Clock, Loader2 } from 'lucide-react';
 interface InactiveEmployee {
   id: string;
   employeeName: string;
-  firstName: string;
-  lastName: string;
   email: string;
   employeeId: string;
   position: string;
   avatarSeed: string;
-  lastClockOut: string | null;
-  lastClockOutRaw: string | null;
+  lastClockOut?: string | null;
+  shiftLabel?: string;
 }
+
+// The same list layout serves the Inactive Now and No Log In cards.
+const VARIANTS = {
+  inactive: { title: 'Inactive Employees', subtitle: 'not currently working', badge: 'Offline', detail: 'Last Clock Out', empty: 'All employees are currently active' },
+  noLogIn: { title: 'No Log In', subtitle: 'with no clock-in since their shift started', badge: 'No log in', detail: 'Scheduled Shift', empty: 'Everyone scheduled so far has clocked in' },
+};
 
 interface InactiveEmployeesModalProps {
   isOpen: boolean;
   onClose: () => void;
   employees: InactiveEmployee[];
   isLoading: boolean;
+  variant?: keyof typeof VARIANTS;
 }
 
 export const InactiveEmployeesModal: React.FC<InactiveEmployeesModalProps> = ({
   isOpen,
   onClose,
   employees,
-  isLoading
+  isLoading,
+  variant = 'inactive'
 }) => {
   if (!isOpen) return null;
+  const text = VARIANTS[variant];
 
   return (
     <div
@@ -46,9 +53,9 @@ export const InactiveEmployeesModal: React.FC<InactiveEmployeesModalProps> = ({
               <UserX className="w-6 h-6 text-slate-400" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-white">Inactive Employees</h3>
+              <h3 className="text-lg font-bold text-white">{text.title}</h3>
               <p className="text-slate-400 text-sm mt-0.5">
-                {isLoading ? 'Loading...' : `${employees.length} employee${employees.length !== 1 ? 's' : ''} not currently working`}
+                {isLoading ? 'Loading...' : `${employees.length} employee${employees.length !== 1 ? 's' : ''} ${text.subtitle}`}
               </p>
             </div>
           </div>
@@ -86,7 +93,7 @@ export const InactiveEmployeesModal: React.FC<InactiveEmployeesModalProps> = ({
                           {employee.employeeName}
                         </p>
                         <span className="text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap text-slate-400 bg-slate-800/50 border border-slate-700/50">
-                          Offline
+                          {text.badge}
                         </span>
                       </div>
                       <p className="text-xs text-slate-400 truncate">{employee.email}</p>
@@ -107,9 +114,9 @@ export const InactiveEmployeesModal: React.FC<InactiveEmployeesModalProps> = ({
                     <div className="flex items-start gap-2">
                       <Clock className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs text-slate-400">Last Clock Out</p>
+                        <p className="text-xs text-slate-400">{text.detail}</p>
                         <p className="text-sm text-slate-300 font-medium">
-                          {employee.lastClockOut || 'No recent activity'}
+                          {variant === 'noLogIn' ? employee.shiftLabel : employee.lastClockOut || 'No recent activity'}
                         </p>
                       </div>
                     </div>
@@ -122,7 +129,7 @@ export const InactiveEmployeesModal: React.FC<InactiveEmployeesModalProps> = ({
               <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-800 mb-4">
                 <UserX className="w-8 h-8 text-slate-600" />
               </div>
-              <p className="text-slate-400 text-sm">All employees are currently active</p>
+              <p className="text-slate-400 text-sm">{text.empty}</p>
             </div>
           )}
         </div>

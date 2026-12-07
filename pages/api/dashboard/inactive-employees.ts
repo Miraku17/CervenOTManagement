@@ -1,6 +1,7 @@
 import type { NextApiResponse } from 'next';
 import { supabaseAdmin as supabase } from '@/lib/supabase-server';
 import { withAuth, AuthenticatedRequest } from '@/lib/apiAuth';
+import { phDate } from '@/lib/shiftWindow';
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -14,7 +15,8 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   }
 
   try {
-    const today = new Date().toISOString().split('T')[0];
+    // Sessions started yesterday or today (PH) that are still open
+    const openDates = [phDate(Date.now() - 24 * 60 * 60 * 1000), phDate(Date.now())];
 
     // Get all users (role = 'employee' or 'admin')
     const { data: allEmployees, error: employeesError } = await supabase
@@ -28,7 +30,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
         positions(name)
       `)
       .in('role', ['employee', 'admin'])
-      .order('first_name', { ascending: true });
+      .order('last_name', { ascending: true });
 
     if (employeesError) throw employeesError;
 
@@ -36,7 +38,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     const { data: activeAttendance, error: activeError } = await supabase
       .from('attendance')
       .select('user_id')
-      .eq('date', today)
+      .in('date', openDates)
       .is('time_out', null);
 
     if (activeError) throw activeError;
@@ -72,7 +74,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
 
         return {
           id: employee.id,
-          employeeName: `${employee.first_name} ${employee.last_name}`,
+          employeeName: [employee.last_name, employee.first_name].filter(Boolean).join(', '),
           firstName: employee.first_name,
           lastName: employee.last_name,
           email: employee.email,

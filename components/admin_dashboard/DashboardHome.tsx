@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Users, FileClock, UserCheck, UserX, BarChart3, Loader2, MessageSquare } from 'lucide-react';
+import { Users, FileClock, UserCheck, UserX, UserMinus, BarChart3, Loader2, MessageSquare } from 'lucide-react';
 import { Employee } from '@/types';
 import { ActiveEmployeesModal } from './ActiveEmployeesModal';
 import { InactiveEmployeesModal } from './InactiveEmployeesModal';
@@ -14,6 +14,7 @@ interface DashboardStats {
   clockedInToday: number;
   activeNow: number;
   inactiveNow: number;
+  noLogIn: number;
   overtimeRequests: number;
   weeklyHours: number;
 }
@@ -90,6 +91,9 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({ employees }) => {
   const [isInactiveModalOpen, setIsInactiveModalOpen] = useState(false);
   const [inactiveEmployees, setInactiveEmployees] = useState<InactiveEmployee[]>([]);
   const [isLoadingInactiveEmployees, setIsLoadingInactiveEmployees] = useState(false);
+  const [isNoLogInModalOpen, setIsNoLogInModalOpen] = useState(false);
+  const [noLogInEmployees, setNoLogInEmployees] = useState<InactiveEmployee[]>([]);
+  const [isLoadingNoLogIn, setIsLoadingNoLogIn] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
@@ -158,6 +162,19 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({ employees }) => {
     fetchInactiveEmployees();
   };
 
+  const handleNoLogInClick = async () => {
+    setIsNoLogInModalOpen(true);
+    setIsLoadingNoLogIn(true);
+    try {
+      const data = await (await fetch('/api/dashboard/no-login')).json();
+      if (data.employees) setNoLogInEmployees(data.employees);
+    } catch (error) {
+      console.error('Error fetching employees with no log in:', error);
+    } finally {
+      setIsLoadingNoLogIn(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-96">
@@ -168,7 +185,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({ employees }) => {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-6">
         <StatCard
           title="Total Employees"
           value={stats?.totalEmployees.toString() || '0'}
@@ -184,9 +201,9 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({ employees }) => {
           color="amber"
         />
         <StatCard
-          title="Active Now"
+          title="Not Yet Out"
           value={stats?.activeNow.toString() || '0'}
-          change="Currently working"
+          change="Still clocked in"
           icon={<UserCheck />}
           color="violet"
           onClick={handleActiveNowClick}
@@ -198,6 +215,14 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({ employees }) => {
           icon={<UserX />}
           color="slate"
           onClick={handleInactiveNowClick}
+        />
+        <StatCard
+          title="No Log In"
+          value={stats?.noLogIn?.toString() || '0'}
+          change="Shift started, not in"
+          icon={<UserMinus />}
+          color="rose"
+          onClick={handleNoLogInClick}
         />
         <StatCard
           title="Weekly Hours"
@@ -326,6 +351,15 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({ employees }) => {
         onClose={() => setIsInactiveModalOpen(false)}
         employees={inactiveEmployees}
         isLoading={isLoadingInactiveEmployees}
+      />
+
+      {/* No Log In Modal */}
+      <InactiveEmployeesModal
+        isOpen={isNoLogInModalOpen}
+        onClose={() => setIsNoLogInModalOpen(false)}
+        employees={noLogInEmployees}
+        isLoading={isLoadingNoLogIn}
+        variant="noLogIn"
       />
     </div>
   );

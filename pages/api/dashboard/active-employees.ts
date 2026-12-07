@@ -1,6 +1,7 @@
 import type { NextApiResponse } from 'next';
 import { supabaseAdmin as supabase } from '@/lib/supabase-server';
 import { withAuth, AuthenticatedRequest } from '@/lib/apiAuth';
+import { phDate } from '@/lib/shiftWindow';
 
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (req.method !== 'GET') {
@@ -14,7 +15,8 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   }
 
   try {
-    const today = new Date().toISOString().split('T')[0];
+    // Sessions started yesterday or today (PH) that are still open
+    const openDates = [phDate(Date.now() - 24 * 60 * 60 * 1000), phDate(Date.now())];
 
     // Get active employees (clocked in today without time_out)
     const { data: activeAttendance, error } = await supabase
@@ -34,7 +36,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
           positions(name)
         )
       `)
-      .eq('date', today)
+      .in('date', openDates)
       .is('time_out', null)
       .order('time_in', { ascending: false });
 
@@ -55,7 +57,7 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       return {
         id: record.id,
         userId: record.user_id,
-        employeeName: `${profile.first_name} ${profile.last_name}`,
+        employeeName: [profile.last_name, profile.first_name].filter(Boolean).join(', '),
         firstName: profile.first_name,
         lastName: profile.last_name,
         email: profile.email,
