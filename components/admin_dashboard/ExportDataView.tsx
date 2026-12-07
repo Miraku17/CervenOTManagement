@@ -151,12 +151,15 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
 
     let currentRow = 2;
 
+    // Night diff minutes as decimal hours (e.g. 330 -> 5.5, shown 5.50); blank when none
+    const toNightDiffHours = (mins: number) => (mins > 0 ? Math.round((mins / 60) * 100) / 100 : '');
+
     // Today in PH as YYYY-MM-DD: today and future days aren't tagged LWOP (they haven't happened yet)
     const todayPH = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
 
     for (const employee of sortedEmployees) {
       // Add header row
-      reportData.push(['EMPLOYEE NAME', 'TIME STAMP', 'TIME IN', 'TIME OUT', 'WORK HOURS', 'SHIFT SCHEDULE', 'REMARKS', 'NO. OF LATE HH:MM', 'TOTAL LATE MINUTES', 'NO. OF DAYS', 'HOLIDAY STATUS', 'NIGHT DIFF (HH:MM)']);
+      reportData.push(['EMPLOYEE NAME', 'TIME STAMP', 'TIME IN', 'TIME OUT', 'WORK HOURS', 'SHIFT SCHEDULE', 'REMARKS', 'NO. OF LATE HH:MM', 'TOTAL LATE MINUTES', 'NO. OF DAYS', 'HOLIDAY STATUS', 'NIGHT DIFF (HRS)']);
       rowStyles.push({ row: currentRow, type: 'header' });
       currentRow++;
 
@@ -224,9 +227,8 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
 
             const restNightMins = record.daily_night_diff_minutes || 0;
             totalNightDiffMinutes += restNightMins;
-            const restNightHHMM = restNightMins > 0 ? `${Math.floor(restNightMins / 60).toString().padStart(2, '0')}:${(restNightMins % 60).toString().padStart(2, '0')}` : '';
 
-            reportData.push([employee.name, formattedDate, timeIn, timeOut, workHours, shiftSchedule, remarks, '', '', '', holidayStatus, restNightHHMM]);
+            reportData.push([employee.name, formattedDate, timeIn, timeOut, workHours, shiftSchedule, remarks, '', '', '', holidayStatus, toNightDiffHours(restNightMins)]);
           } else {
             reportData.push([employee.name, formattedDate, '', '', '', shiftSchedule, remarks, '', '', '', holidayStatus, '']);
           }
@@ -279,9 +281,8 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
 
           const nightMins = record.daily_night_diff_minutes || 0;
           totalNightDiffMinutes += nightMins;
-          const nightHHMM = nightMins > 0 ? `${Math.floor(nightMins / 60).toString().padStart(2, '0')}:${(nightMins % 60).toString().padStart(2, '0')}` : '';
 
-          reportData.push([employee.name, formattedDate, timeIn, timeOut, workHours, shiftSchedule, remarks, lateHHMM, lateMinutes || '', lateDays || '', holidayStatus, nightHHMM]);
+          reportData.push([employee.name, formattedDate, timeIn, timeOut, workHours, shiftSchedule, remarks, lateHHMM, lateMinutes || '', lateDays || '', holidayStatus, toNightDiffHours(nightMins)]);
           rowStyles.push({ row: currentRow, type: 'data' });
           currentRow++;
         } else {
@@ -303,8 +304,7 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
       }
 
       // Add total row
-      const totalNightDiffHHMM = totalNightDiffMinutes > 0 ? `${Math.floor(totalNightDiffMinutes / 60).toString().padStart(2, '0')}:${(totalNightDiffMinutes % 60).toString().padStart(2, '0')}` : '';
-      reportData.push([`${employee.name} Total`, '', '', '', '', '', '', '', totalLateMinutes, totalLateDays, '', totalNightDiffHHMM]);
+      reportData.push([`${employee.name} Total`, '', '', '', '', '', '', '', totalLateMinutes, totalLateDays, '', toNightDiffHours(totalNightDiffMinutes)]);
       rowStyles.push({ row: currentRow, type: 'total' });
       currentRow++;
     }
@@ -326,7 +326,7 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
       { wch: 20 },  // TOTAL LATE MINUTES
       { wch: 15 },  // NO. OF DAYS
       { wch: 20 },  // HOLIDAY STATUS
-      { wch: 18 }   // NIGHT DIFF (HH:MM)
+      { wch: 18 }   // NIGHT DIFF (HRS)
     ];
 
     // Apply cell styles
@@ -340,6 +340,7 @@ const ExportDataView: React.FC<ExportDataViewProps> = ({ employees, canExport = 
 
         const cell = worksheet[cellAddress];
         if (!cell.s) cell.s = {};
+        if (C === 11 && cell.t === 'n') cell.z = '0.00'; // NIGHT DIFF (HRS): always 2 decimals
 
         if (rowStyle) {
           switch (rowStyle.type) {

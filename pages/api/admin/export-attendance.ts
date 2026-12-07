@@ -71,6 +71,19 @@ function calculateNightDiffMinutes(timeIn: Date, timeOut: Date): number {
   return Math.round(totalNightMinutes);
 }
 
+// Scheduled shift for a PH date as epoch ms; an end at or before the start means it ends the next day.
+// null for rest days and days without shift times: their ND falls back to the actual IN/OUT.
+function scheduledShiftWindow(
+  date: string,
+  schedule?: { is_rest_day?: boolean | null; shift_start?: string | null; shift_end?: string | null }
+): { start: number; end: number } | null {
+  if (!schedule || schedule.is_rest_day || !schedule.shift_start || !schedule.shift_end) return null;
+  const start = fromZonedTime(`${date}T${schedule.shift_start}`, PHILIPPINE_TZ).getTime();
+  let end = fromZonedTime(`${date}T${schedule.shift_end}`, PHILIPPINE_TZ).getTime();
+  if (end <= start) end += 24 * 60 * 60 * 1000; // PH has no DST, so a day is always 24h
+  return { start, end };
+}
+
 async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
   if (!supabase) {
     return res.status(500).json({ error: 'Server configuration error' });
@@ -286,15 +299,38 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       dailyOvertimeMap.set(key, Math.round(dailyOvertime * 100) / 100);
     });
 
-    // Calculate daily night differential (10PM–6AM) for each user/date
+    // Fetch working schedules for the date range (with shift times)
+    let scheduleQuery = supabase
+      .from('working_schedules')
+      .select('employee_id, date, is_rest_day, shift_start, shift_end')
+      .gte('date', startDate as string)
+      .lte('date', endDate as string);
+
+    if (userId) {
+      scheduleQuery = scheduleQuery.eq('employee_id', userId);
+    } else if (userIds.length > 0) {
+      scheduleQuery = scheduleQuery.in('employee_id', userIds);
+    }
+
+    const { data: scheduleData } = await scheduleQuery;
+
+    // Calculate daily night differential (10PM–6AM) for each user/date, counting only
+    // the part of each session inside the scheduled shift (early IN / late OUT add no ND)
+    const scheduleByKey = new Map((scheduleData || []).map(s => [`${s.employee_id}_${s.date}`, s]));
     const dailyNightDiffMap = new Map<string, number>();
     attendanceData?.forEach(record => {
       if (record.time_in && record.time_out) {
         const key = `${record.user_id}_${record.date}`;
         const existing = dailyNightDiffMap.get(key) || 0;
-        const timeIn = new Date(record.time_in);
-        const timeOut = new Date(record.time_out);
-        dailyNightDiffMap.set(key, existing + calculateNightDiffMinutes(timeIn, timeOut));
+        const shift = scheduledShiftWindow(record.date, scheduleByKey.get(key));
+        let inMs = new Date(record.time_in).getTime();
+        let outMs = new Date(record.time_out).getTime();
+        if (shift) {
+          inMs = Math.max(inMs, shift.start);
+          outMs = Math.min(outMs, shift.end);
+        }
+        const minutes = outMs > inMs ? calculateNightDiffMinutes(new Date(inMs), new Date(outMs)) : 0;
+        dailyNightDiffMap.set(key, existing + minutes);
       }
     });
 
@@ -399,21 +435,6 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     }
 
     const { data: leaveData } = await leaveQuery;
-
-    // Fetch working schedules for the date range (with shift times)
-    let scheduleQuery = supabase
-      .from('working_schedules')
-      .select('employee_id, date, is_rest_day, shift_start, shift_end')
-      .gte('date', startDate as string)
-      .lte('date', endDate as string);
-
-    if (userId) {
-      scheduleQuery = scheduleQuery.eq('employee_id', userId);
-    } else if (userIds.length > 0) {
-      scheduleQuery = scheduleQuery.in('employee_id', userIds);
-    }
-
-    const { data: scheduleData } = await scheduleQuery;
 
     // Fetch holidays for the date range
     const { data: holidaysData } = await supabase
