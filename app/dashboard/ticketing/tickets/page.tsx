@@ -1258,6 +1258,7 @@ export default function TicketsPage() {
           <Table className="text-xs whitespace-nowrap [&_th]:h-9 [&_th]:px-2 [&_td]:px-2 [&_td]:py-1.5">
             <TableHeader>
               <TableRow className="border-slate-800 hover:bg-transparent">
+                <TableHead className="text-slate-400 font-semibold">Serviced By</TableHead>
                 <TableHead className="text-slate-400 font-semibold">Reference #</TableHead>
                 <TableHead className="text-slate-400 font-semibold">Status</TableHead>
                 <TableHead className="text-slate-400 font-semibold">Severity</TableHead>
@@ -1272,7 +1273,6 @@ export default function TicketsPage() {
                 <TableHead className="text-slate-400 font-semibold">Device</TableHead>
                 <TableHead className="text-slate-400 font-semibold">Store</TableHead>
                 <TableHead className="text-slate-400 font-semibold">Store Code</TableHead>
-                <TableHead className="text-slate-400 font-semibold">Serviced By</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1282,6 +1282,16 @@ export default function TicketsPage() {
                   onClick={() => handleTicketClick(ticket)}
                   className="border-slate-800 cursor-pointer hover:bg-slate-800/50 transition-colors"
                 >
+                  <TableCell className="text-slate-400">
+                    <div className="flex items-center gap-1.5">
+                      <User size={14} className="text-slate-600 flex-shrink-0" />
+                      <span className="truncate max-w-[120px]">
+                        {ticket.serviced_by_user
+                          ? `${ticket.serviced_by_user.first_name} ${ticket.serviced_by_user.last_name}`
+                          : 'Unassigned'}
+                      </span>
+                    </div>
+                  </TableCell>
                   <TableCell className="font-mono text-slate-300">
                     #{ticket.rcc_reference_number}
                   </TableCell>
@@ -1375,16 +1385,6 @@ export default function TicketsPage() {
                   </TableCell>
                   <TableCell className="font-mono text-slate-300">
                     {ticket.stores?.store_code || <span className="text-slate-500">N/A</span>}
-                  </TableCell>
-                  <TableCell className="text-slate-400">
-                    <div className="flex items-center gap-1.5">
-                      <User size={14} className="text-slate-600 flex-shrink-0" />
-                      <span className="truncate max-w-[120px]">
-                        {ticket.serviced_by_user
-                          ? `${ticket.serviced_by_user.first_name} ${ticket.serviced_by_user.last_name}`
-                          : 'Unassigned'}
-                      </span>
-                    </div>
                   </TableCell>
                 </TableRow>
               ))}
