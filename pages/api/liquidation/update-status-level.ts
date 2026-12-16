@@ -6,7 +6,7 @@ import { sendLiquidationLevel1ApprovedEmail, sendLiquidationStatusEmail } from '
 
 interface UpdateStatusLevelRequest {
   id: string;
-  action: 'approve' | 'reject';
+  action: 'approve' | 'reject' | 'return';
   level: 1 | 2;
   adminId: string;
   reviewerComment?: string;
@@ -34,8 +34,8 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
       return res.status(400).json({ error: 'Missing required fields (id, action, level, adminId)' });
     }
 
-    if (action !== 'approve' && action !== 'reject') {
-      return res.status(400).json({ error: 'Invalid action. Must be "approve" or "reject".' });
+    if (action !== 'approve' && action !== 'reject' && action !== 'return') {
+      return res.status(400).json({ error: 'Invalid action. Must be "approve", "reject" or "return".' });
     }
 
     if (level !== 1 && level !== 2) {
@@ -65,7 +65,20 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     }
 
     // Validate status based on level
-    if (level === 1) {
+    if (action === 'return') {
+      // Return to pending so the requester can edit it again
+      if (!['level1_approved', 'approved', 'rejected'].includes(liquidation.status)) {
+        return res.status(400).json({
+          error: `Only processed liquidations can be returned to pending. Current status: ${liquidation.status}`
+        });
+      }
+      // Final approvals and Level 2 rejections can only be undone by a Level 2 approver
+      if (level === 1 && (liquidation.status === 'approved' || liquidation.level2_approved_by)) {
+        return res.status(403).json({
+          error: 'Forbidden: Only Level 2 approvers can return this liquidation to pending'
+        });
+      }
+    } else if (level === 1) {
       // Level 1 approval requires status to be 'pending'
       if (liquidation.status !== 'pending') {
         return res.status(400).json({
@@ -135,7 +148,22 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     let updatePayload: Record<string, unknown> = {};
     let newStatus = liquidation.status;
 
-    if (action === 'approve') {
+    if (action === 'return') {
+      // Clear every approval so it goes through Level 1 and 2 again; the comment tells the requester what to fix
+      updatePayload = {
+        status: 'pending',
+        level1_approved_by: null,
+        level1_approved_at: null,
+        level1_reviewer_comment: null,
+        level2_approved_by: null,
+        level2_approved_at: null,
+        level2_reviewer_comment: null,
+        approved_by: null,
+        approved_at: null,
+        reviewer_comment: reviewerComment || null,
+      };
+      newStatus = 'pending';
+    } else if (action === 'approve') {
       if (level === 1) {
         // Level 1 approval
         updatePayload = {
@@ -274,7 +302,9 @@ async function handler(req: AuthenticatedRequest, res: NextApiResponse) {
     }
 
     return res.status(200).json({
-      message: `Liquidation ${action}d at Level ${level} successfully`,
+      message: action === 'return'
+        ? 'Liquidation returned to pending successfully'
+        : `Liquidation ${action}d at Level ${level} successfully`,
       liquidation: updatedLiquidation,
     });
   } catch (error: unknown) {

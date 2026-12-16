@@ -1,4 +1,4 @@
--- Leave credits: deduct on filing (not approval) + add 5 credits every Jan 1.
+-- Leave credits: deduct on filing (not approval) + reset to 5 credits every Jan 1.
 -- Run in the Supabase SQL editor right before deploying the matching code,
 -- then run step 2 once more right after the deploy (it is safe to repeat).
 
@@ -34,12 +34,13 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.adjust_leave_credits(uuid, integer, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.adjust_leave_credits(uuid, integer, boolean) TO service_role;
 
--- 4. Jan 1 top-up: +5 credits for every active employee, unused credits carry over.
+-- 4. Jan 1 reset: every employee's balance becomes 5, unused credits do not carry over.
+--    Re-running cron.schedule with the same job name replaces the old +5 top-up job.
 --    pg_cron runs in UTC: 16:00 Dec 31 UTC = 00:00 Jan 1 Asia/Manila.
 CREATE EXTENSION IF NOT EXISTS pg_cron;
 
 SELECT cron.schedule(
   'leave-credits-jan1',
   '0 16 31 12 *',
-  $$UPDATE public.profiles SET leave_credits = COALESCE(leave_credits, 0) + 5 WHERE status = 'active'$$
+  $$UPDATE public.profiles SET leave_credits = 5$$
 );

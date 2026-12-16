@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Receipt, User, CheckCircle, XCircle, Clock, Loader2, AlertCircle, MapPin, Ticket, Paperclip, FileImage, File, Eye } from 'lucide-react';
+import { X, Receipt, User, CheckCircle, XCircle, Clock, Loader2, AlertCircle, MapPin, Ticket, Paperclip, FileImage, File, Eye, Undo2 } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 
 interface LiquidationItem {
@@ -142,7 +142,7 @@ export const LiquidationDetailModal: React.FC<LiquidationDetailModalProps> = ({
   canApproveLevel2 = false,
 }) => {
   const [isProcessing, setIsProcessing] = useState(false);
-  const [actionType, setActionType] = useState<'approve' | 'reject' | null>(null);
+  const [actionType, setActionType] = useState<'approve' | 'reject' | 'return' | null>(null);
   const [currentLevel, setCurrentLevel] = useState<1 | 2 | null>(null);
   const [reviewerComment, setReviewerComment] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -267,7 +267,7 @@ export const LiquidationDetailModal: React.FC<LiquidationDetailModalProps> = ({
     return fileType?.startsWith('image/');
   };
 
-  const handleAction = async (action: 'approve' | 'reject', level: 1 | 2) => {
+  const handleAction = async (action: 'approve' | 'reject' | 'return', level: 1 | 2) => {
     setIsProcessing(true);
     setActionType(action);
     setCurrentLevel(level);
@@ -306,6 +306,13 @@ export const LiquidationDetailModal: React.FC<LiquidationDetailModalProps> = ({
   };
 
   const statusConfig = getStatusConfig(liquidation.status);
+
+  // Level used to return a processed liquidation to pending; final approvals and L2 rejections need Level 2
+  const returnLevel: 1 | 2 | null =
+    liquidation.status === 'pending' ? null
+    : canApproveLevel2 ? 2
+    : canApproveLevel1 && liquidation.status !== 'approved' && !liquidation.level2_approved_by ? 1
+    : null;
 
   const modalContent = (
     <div
@@ -692,6 +699,14 @@ export const LiquidationDetailModal: React.FC<LiquidationDetailModalProps> = ({
             );
           })()}
 
+          {/* Returned for revision (pending liquidations only carry reviewer_comment after a return) */}
+          {liquidation.status === 'pending' && liquidation.reviewer_comment && (
+            <div className="bg-amber-500/10 p-3 sm:p-4 rounded-xl border border-amber-500/20">
+              <p className="text-xs font-semibold text-amber-400 mb-1">Returned for revision</p>
+              <p className="text-slate-300 text-xs whitespace-pre-wrap break-words">{liquidation.reviewer_comment}</p>
+            </div>
+          )}
+
           {/* Review Information */}
           {(liquidation.status !== 'pending' || liquidation.level1_approved_by) && (
             <div className="bg-slate-800 p-3 sm:p-4 rounded-xl border border-slate-700 shadow-sm">
@@ -825,13 +840,20 @@ export const LiquidationDetailModal: React.FC<LiquidationDetailModalProps> = ({
 
           {/* Action Section */}
           {((liquidation.status === 'pending' && canApproveLevel1) ||
-            (liquidation.status === 'level1_approved' && canApproveLevel2)) && (
+            (liquidation.status === 'level1_approved' && canApproveLevel2) ||
+            returnLevel) && (
             <div className="bg-slate-800 p-3 sm:p-4 rounded-xl border border-slate-700 shadow-sm">
               <div className="flex items-center gap-2 mb-3">
                 <AlertCircle className="text-blue-400" size={16} />
                 <h4 className="font-semibold text-white text-sm sm:text-base">
-                  Review Action - Level {liquidation.status === 'pending' ? '1' : '2'}
-                  {liquidation.status === 'level1_approved' && ' (Final Approval)'}
+                  {liquidation.status === 'pending' || (liquidation.status === 'level1_approved' && canApproveLevel2) ? (
+                    <>
+                      Review Action - Level {liquidation.status === 'pending' ? '1' : '2'}
+                      {liquidation.status === 'level1_approved' && ' (Final Approval)'}
+                    </>
+                  ) : (
+                    'Review Action - Return to Pending'
+                  )}
                 </h4>
               </div>
               <div className="sm:ml-6 space-y-3 sm:space-y-4">
@@ -861,6 +883,21 @@ export const LiquidationDetailModal: React.FC<LiquidationDetailModalProps> = ({
 
         {/* Footer */}
         <div className="p-3 sm:p-6 bg-slate-800 border-t border-slate-700 flex flex-col sm:flex-row justify-end gap-2 sm:gap-3 shrink-0">
+          {returnLevel && (
+            <button
+              onClick={() => handleAction('return', returnLevel)}
+              disabled={isProcessing}
+              title="Send back to the requester as pending so they can edit it"
+              className="w-full sm:w-auto px-4 sm:px-6 py-2 sm:py-2.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-sm font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2 order-4 sm:order-none sm:mr-auto"
+            >
+              {isProcessing && actionType === 'return' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Undo2 className="w-4 h-4" />
+              )}
+              Return to Pending
+            </button>
+          )}
           {liquidation.status === 'pending' && canApproveLevel1 ? (
             <>
               <button

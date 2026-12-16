@@ -56,6 +56,7 @@ interface Liquidation {
   status: 'pending' | 'approved' | 'rejected';
   created_at: string;
   approved_at: string | null;
+  reviewer_comment: string | null;
   cash_advances: {
     id: string;
     amount: number;
@@ -590,6 +591,14 @@ const LiquidationHistory: React.FC = () => {
                   </div>
                 ) : null;
               })()}
+
+              {/* Returned for revision by an approver */}
+              {selectedLiquidation.status === 'pending' && selectedLiquidation.reviewer_comment && (
+                <div className="p-4 bg-amber-500/10 rounded-lg border border-amber-500/20">
+                  <label className="text-xs text-amber-400 uppercase font-semibold">Returned for revision</label>
+                  <p className="mt-2 text-sm text-slate-300 whitespace-pre-wrap break-words">{selectedLiquidation.reviewer_comment}</p>
+                </div>
+              )}
 
               {/* Review Info */}
               {selectedLiquidation.status !== 'pending' && selectedLiquidation.approved_at && (
